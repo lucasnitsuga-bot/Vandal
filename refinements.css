@@ -1,1 +1,10 @@
 nav a{white-space:nowrap}@media(max-width:600px){.site-header nav{gap:10px}.brand img{width:98px}.site-header{gap:9px}}@media(max-width:370px){.brand img{width:85px}.site-header nav{gap:7px;font-size:8px}}
+/* Evita que la proporcion de la foto ensanche la columna del dialogo. */
+#product-dialog{box-sizing:border-box;overflow-x:hidden}
+#product-dialog .product-detail{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;gap:35px}
+#product-dialog .detail-photo,#product-dialog .detail-info{min-width:0;max-width:100%}
+#product-dialog .detail-photo .photo-frame{width:100%;height:auto;min-height:0;aspect-ratio:4/5;max-height:calc(100dvh - 160px)}
+#product-dialog .detail-photo .photo-frame img{width:100%;height:100%;object-fit:contain}
+#product-dialog .detail-info{overflow-wrap:anywhere}
+@media(max-width:900px){#product-dialog .product-detail{gap:25px}}
+@media(max-width:600px){#product-dialog .product-detail{grid-template-columns:minmax(0,1fr);gap:22px}#product-dialog .detail-photo .photo-frame{height:auto;aspect-ratio:1/1;max-height:42dvh}}
