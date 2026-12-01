@@ -7,23 +7,91 @@
   const photos = new Map();
   const maxExtras = 6;
   let editorProduct;
-  let fileInput;
-  let removeExtras;
+  let entries = [];
+  let changed = false;
+  let saving = false;
+  let renderQueue;
 
   if (editor) {
     const section = document.createElement('div');
     section.className = 'upload-box';
-    section.innerHTML = '<label for="gallery-files">FOTOS ADICIONALES</label><input id="gallery-files" type="file" multiple accept="image/jpeg,image/png,image/webp"><p>Agregá hasta seis fotos de espalda, manga o detalles, de hasta 8 MB cada una. La foto principal se carga arriba.</p><label><input id="gallery-reset" type="checkbox"> Reemplazar las fotos adicionales actuales</label>';
+    section.innerHTML = '<label for="gallery-files">FOTOS ADICIONALES</label><p>La portada va primero. Usá las flechas para ordenar las demás fotos y guardá la remera para aplicar los cambios.</p><input id="gallery-files" type="file" multiple accept="image/jpeg,image/png,image/webp"><p id="gallery-count"></p><p id="gallery-message" role="status"></p><ol class="gallery-queue" aria-label="Orden de fotos adicionales"></ol>';
     editor.querySelector('.upload-box').after(section);
-    fileInput = section.querySelector('#gallery-files');
-    removeExtras = section.querySelector('#gallery-reset');
+    const style = document.createElement('style');
+    style.textContent = '.gallery-queue{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px}.gallery-queue li{min-width:0;border:1px solid var(--line);padding:8px}.gallery-queue img{width:100%;aspect-ratio:1;object-fit:contain;background:var(--card)}.gallery-queue button{background:var(--bg);border:1px solid var(--line);padding:7px;margin:2px;font-size:12px}.gallery-queue li p{margin:5px 0;overflow-wrap:anywhere}';
+    document.head.append(style);
+    const input = section.querySelector('input');
+    const list = section.querySelector('ol');
+    const message = section.querySelector('#gallery-message');
+    renderQueue = () => {
+      input.disabled = saving || entries.length >= maxExtras;
+      section.querySelector('#gallery-count').textContent = entries.length + ' de ' + maxExtras + ' fotos adicionales';
+      list.replaceChildren();
+      entries.forEach((entry, index) => {
+        const card = document.createElement('li');
+        const img = document.createElement('img');
+        img.src = entry.preview || entry.url;
+        img.alt = '';
+        const order = document.createElement('strong');
+        order.textContent = 'Foto ' + (index + 2);
+        const status = document.createElement('p');
+        status.textContent = entry.file ? 'Por subir: ' + entry.file.name : 'Guardada';
+        card.append(order, img, status);
+        function control(label, icon, disabled, action) {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.textContent = icon;
+          button.setAttribute('aria-label', label + ' foto ' + (index + 2));
+          button.disabled = saving || disabled;
+          button.onclick = () => {
+            action();
+            changed = true;
+            renderQueue();
+            list.children[Math.min(index, entries.length - 1)]?.querySelector('button:not(:disabled)')?.focus();
+          };
+          card.append(button);
+        }
+        control('Adelantar', '←', index === 0, () => {
+          [entries[index - 1], entries[index]] = [entry, entries[index - 1]];
+        });
+        control('Atrasar', '→', index === entries.length - 1, () => {
+          [entries[index], entries[index + 1]] = [entries[index + 1], entry];
+        });
+        control('Quitar', 'Quitar', false, () => {
+          if (entry.preview) URL.revokeObjectURL(entry.preview);
+          entries.splice(index, 1);
+        });
+        list.append(card);
+      });
+    };
+    input.onchange = () => {
+      const files = [...input.files];
+      input.value = '';
+      if (files.some(file => !['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 8388608)) {
+        message.textContent = 'Elegí fotos JPG, PNG o WEBP de hasta 8 MB cada una.';
+        return;
+      }
+      if (entries.length + files.length > maxExtras) {
+        message.textContent = 'Podés guardar hasta seis fotos adicionales. Elegí menos fotos o quitá alguna.';
+        return;
+      }
+      for (const file of files) entries.push({ file, preview: URL.createObjectURL(file) });
+      if (files.length) changed = true;
+      message.textContent = '';
+      renderQueue();
+    };
     document.addEventListener('click', event => {
       const button = event.target.closest('button');
       if (!button || (button.id !== 'new' && !button.getAttribute('aria-label')?.startsWith('Editar '))) return;
       editorProduct = button.id === 'new' ? undefined : catalog.products[Array.from(document.querySelectorAll('#product-list .admin-row')).indexOf(button.closest('.admin-row'))]?.id;
-      fileInput.value = '';
-      removeExtras.checked = false;
+      for (const entry of entries) if (entry.preview) URL.revokeObjectURL(entry.preview);
+      entries = (photos.get(editorProduct) || []).map(url => ({ url }));
+      changed = false;
+      input.value = '';
+      message.textContent = '';
+      renderQueue();
     }, true);
+    renderQueue();
   }
 
   window.VandalCloudReady = ready.then(api => {
@@ -39,24 +107,28 @@
     if (editor) {
       const save = api.save;
       api.save = async product => {
-        if (editor.hidden || (editorProduct && product.id !== editorProduct) || (!fileInput.files.length && !removeExtras.checked)) return save(product);
-        const gallery = removeExtras.checked ? [] : [...(photos.get(product.id) || [])];
-        const files = [...fileInput.files];
-        if (gallery.length + files.length > maxExtras) throw Error('Podés guardar hasta seis fotos adicionales por remera.');
-        for (const file of files) {
-          if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 8388608) throw Error('Elegí fotos JPG, PNG o WEBP de hasta 8 MB.');
-        }
+        const editingThisProduct = editorProduct === product.id ||
+          (!editorProduct && !catalog.products.some(item => item.id === product.id));
+        if (editor.hidden || !editingThisProduct || !changed) return save(product);
         const value = api.clean(product);
-        for (const file of files) {
-          const url = URL.createObjectURL(file);
-          try { gallery.push(await api.upload(url)); }
-          finally { URL.revokeObjectURL(url); }
+        saving = true;
+        renderQueue();
+        try {
+          for (const entry of entries) {
+            if (!entry.url) entry.url = await api.upload(entry.preview);
+          }
+          const gallery = entries.map(entry => entry.url);
+          const { error } = await api.client.from('vandal_products').upsert({ ...value, gallery }, { onConflict: 'id' });
+          if (error) throw Error(error.message);
+          for (const entry of entries) if (entry.preview) URL.revokeObjectURL(entry.preview);
+          entries = gallery.map(url => ({ url }));
+          photos.set(product.id, gallery);
+          changed = false;
+          await api.load();
+        } finally {
+          saving = false;
+          renderQueue();
         }
-        const { error } = await api.client.from('vandal_products').upsert({ ...value, gallery }, { onConflict: 'id' });
-        if (error) throw Error(error.message);
-        fileInput.value = '';
-        removeExtras.checked = false;
-        await api.load();
       };
     }
     return api;
