@@ -63,9 +63,10 @@
   });
   window.VandalCloudReady.catch(() => {});
   if (!detail) return;
+  const phoneViewer = matchMedia('(max-width: 950px) and (max-height: 950px) and (pointer: coarse) and (hover: none)');
 
   const styles = document.createElement('style');
-  styles.textContent = '#detail-photo .photo-frame[data-gallery]{height:auto;min-height:0;cursor:zoom-in} .gallery-thumbs{display:flex;gap:8px;overflow:auto;padding:8px 3px} .gallery-thumbs button{flex:none;width:56px;height:56px;padding:2px;background:var(--bg);border:1px solid var(--line)} .gallery-thumbs button[aria-pressed=true]{border-color:var(--ink)} .gallery-thumbs img{width:100%;height:100%;object-fit:cover} #vandal-viewer{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;background:#121310;color:#fff;overflow:hidden} .gallery-stage{position:absolute;inset:0;display:grid;place-items:center;overflow:hidden;touch-action:none;cursor:grab} .gallery-stage img{display:block;width:100%;height:100%;object-fit:contain;pointer-events:none;user-select:none} .gallery-controls{position:absolute;inset:auto 0 max(16px,env(safe-area-inset-bottom)) 0;display:flex;justify-content:center;align-items:center;gap:8px;pointer-events:none} .gallery-controls>*{pointer-events:auto;background:#242523;color:white;border:1px solid #888;border-radius:6px;padding:10px;min-width:44px;text-align:center}';
+  styles.textContent = '#detail-photo .photo-frame[data-gallery]{height:auto;min-height:0} #detail-photo .photo-frame[data-zoomable]{cursor:zoom-in} .gallery-thumbs{display:flex;gap:8px;overflow:auto;padding:8px 3px} .gallery-thumbs button{flex:none;width:56px;height:56px;padding:2px;background:var(--bg);border:1px solid var(--line)} .gallery-thumbs button[aria-pressed=true]{border-color:var(--ink)} .gallery-thumbs img{width:100%;height:100%;object-fit:cover} #vandal-viewer{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;background:#121310;color:#fff;overflow:hidden} .gallery-stage{position:absolute;inset:0;display:grid;place-items:center;overflow:hidden;touch-action:none;cursor:grab} .gallery-stage img{display:block;width:100%;height:100%;object-fit:contain;pointer-events:none;user-select:none} .gallery-controls{position:absolute;inset:auto 0 max(16px,env(safe-area-inset-bottom)) 0;display:flex;justify-content:center;align-items:center;gap:8px;pointer-events:none} .gallery-controls>*{pointer-events:auto;background:#242523;color:white;border:1px solid #888;border-radius:6px;padding:10px;min-width:44px;text-align:center}';
   document.head.append(styles);
   const viewer = document.createElement('dialog');
   viewer.id = 'vandal-viewer';
@@ -187,15 +188,23 @@
       frame.replaceChildren(photo);
     }
     photo.src = sources[0];
-    frame.tabIndex = 0;
-    frame.setAttribute('role', 'button');
-    frame.setAttribute('aria-label', 'Ampliar foto de ' + product.name);
-    frame.onclick = () => { images = sources; viewer.showModal(); show(selected); };
-    frame.onkeydown = event => {
-      if (event.key !== 'Enter' && event.key !== ' ') return;
-      event.preventDefault();
-      frame.click();
-    };
+    if (phoneViewer.matches) {
+      frame.dataset.zoomable = '';
+      frame.tabIndex = 0;
+      frame.setAttribute('role', 'button');
+      frame.setAttribute('aria-label', 'Ampliar foto de ' + product.name);
+      frame.onclick = () => {
+        if (!phoneViewer.matches || viewer.open) return;
+        images = sources;
+        viewer.showModal();
+        show(selected);
+      };
+      frame.onkeydown = event => {
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        event.preventDefault();
+        frame.click();
+      };
+    }
     if (sources.length < 2) return;
     const thumbs = document.createElement('div');
     thumbs.className = 'gallery-thumbs';
