@@ -27,8 +27,15 @@ function renderFeatured(products) {
     return;
   }
 
-  const slides = featured.map((product, index) => card(product, index === featuredIndex));
-  featuredRoot.replaceChildren(...slides);
+  const slides = featured.map(product => {
+    const slide = card(product, true);
+    slide.querySelector('.card-price').remove();
+    return slide;
+  });
+  const viewport = document.createElement('div');
+  viewport.className = 'featured-viewport';
+  viewport.append(...slides);
+  featuredRoot.replaceChildren(viewport);
   if (slides.length === 1) return;
 
   const controls = document.createElement('div');
@@ -37,9 +44,29 @@ function renderFeatured(products) {
   position.className = 'featured-position';
   controls.append(position);
 
-  function show(index) {
+  let animations = [];
+
+  function show(index, direction = 0) {
+    const previous = slides[featuredIndex];
     featuredIndex = (index + slides.length) % slides.length;
-    slides.forEach((slide, i) => { slide.hidden = i !== featuredIndex; });
+    const current = slides[featuredIndex];
+    const animate = direction && previous !== current && !reducedMotion.matches && current.animate;
+
+    animations.forEach(animation => animation.cancel());
+    animations = [];
+    slides.forEach(slide => {
+      slide.hidden = slide !== current && !(animate && slide === previous);
+      slide.inert = slide !== current;
+    });
+
+    if (animate) {
+      const timing = { duration: 450, easing: 'cubic-bezier(.25,.7,.25,1)' };
+      const resting = { transform: 'translateX(0)' };
+      const exiting = previous.animate([resting, { transform: 'translateX(' + (-direction * 100) + '%)' }], timing);
+      const entering = current.animate([{ transform: 'translateX(' + (direction * 100) + '%)' }, resting], timing);
+      exiting.onfinish = () => { previous.hidden = true; };
+      animations = [exiting, entering];
+    }
     position.textContent = (featuredIndex + 1) + ' / ' + slides.length;
   }
 
@@ -49,7 +76,7 @@ function renderFeatured(products) {
     featuredTimer = setInterval(() => {
       if (document.hidden || !featuredVisible || document.querySelector('dialog[open]')) return;
       if (featuredRoot.matches(':focus-within') || (window.matchMedia('(hover: hover)').matches && featuredRoot.matches(':hover'))) return;
-      show(featuredIndex + 1);
+      show(featuredIndex + 1, 1);
     }, 5000);
   }
 
@@ -63,8 +90,8 @@ function renderFeatured(products) {
     return button;
   }
 
-  control('←', 'Remera anterior', () => { show(featuredIndex - 1); resetTimer(); });
-  control('→', 'Remera siguiente', () => { show(featuredIndex + 1); resetTimer(); });
+  control('←', 'Remera anterior', () => { show(featuredIndex - 1, -1); resetTimer(); });
+  control('→', 'Remera siguiente', () => { show(featuredIndex + 1, 1); resetTimer(); });
   const pause = control('', '', () => {
     featuredPaused = !featuredPaused;
     updatePause();
