@@ -38,6 +38,8 @@
       if (error) throw error;
       session = data.session;
     }
+    // Check the public migration before uploading any assets.
+    await saved(client);
     const id = session.user.id;
     const folder = id + '/' + id + '/';
     const storage = client.storage.from(bucket);
@@ -50,9 +52,9 @@
       const {error} = await client.from('vandal_custom_requests').insert({...order, id});
       if (error) throw error;
     } catch (problem) {
-      const recorded = await saved(client);
+      const recorded = await saved(client).catch(() => null);
       if (!recorded) {
-        await storage.remove(paths);
+        if (recorded === false) await storage.remove(paths);
         throw problem;
       }
     }
@@ -67,8 +69,11 @@
       if (error?.code === 'over_request_rate_limit' || error?.status === 429) {
         return 'Hay demasiados intentos. Esperá unos minutos antes de volver a probar.';
       }
-      if (error?.code === 'anonymous_provider_disabled' || error?.code === 'PGRST202') {
-        return 'Los pedidos personalizados todavía no están habilitados.';
+      if (error?.code === 'anonymous_provider_disabled') {
+        return 'Supabase tiene desactivado el acceso de visitantes (anonymous_provider_disabled).';
+      }
+      if (error?.code === 'PGRST202') {
+        return 'Supabase no encuentra la función de solicitudes públicas (PGRST202).';
       }
       return 'No pudimos guardar la solicitud. Volvé a intentar en unos minutos.';
     }
