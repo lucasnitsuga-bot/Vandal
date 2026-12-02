@@ -17,6 +17,104 @@ $('export').onclick=async()=>{if(busy)return;try{await reload();const blob=new B
 function validateImport(data){if(![1,2,3].includes(data.version)||!Array.isArray(data.products)||data.products.length>100)throw Error('Archivo de catálogo incompatible.');const ids=new Set();return data.products.map((p,i)=>{if(ids.has(p.id))throw Error('Hay productos repetidos en el archivo.');ids.add(p.id);const inline=data.version===2&&typeof p.photo==='string'&&/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(p.photo)&&p.photo.length<=1800000?p.photo:'';const normalized={...p,description:p.description||'',featured:data.version===1?!!p.rack:!!p.featured,sort_order:p.sort_order??i,photo:inline||data.version===1?'':p.photo||''};api.clean(normalized);return {product:normalized,inline}})}
 $('import').onchange=async()=>{if(busy)return;try{const file=$('import').files[0];if(!file)return;if(file.size>8*1024*1024)throw Error('El archivo supera 8 MB.');importRows=validateImport(JSON.parse(await file.text()));$('import-message').textContent='Se guardarán '+importRows.length+' productos en Supabase. Los que tengan el mismo identificador se actualizarán. Los demás productos actuales se conservan. Las fotos locales del respaldo se subirán automáticamente.';$('import-dialog').showModal()}catch(e){status('No se pudo leer el archivo: '+fail(e))}finally{$('import').value=''}};
 $('confirm-import').onclick=async()=>{if(!importRows||busy)return;toggleBusy(true);$('confirm-import').disabled=true;let saved=0;try{await reload();const merged=new Map(products.map(p=>[p.id,p]));importRows.forEach(row=>merged.set(row.product.id,row.product));if([...merged.values()].filter(p=>p.visible&&p.featured).length>5)throw Error('La combinación supera 5 destacadas. Quitá destacados antes de importar.');for(const row of importRows){status('Importando '+(saved+1)+' de '+importRows.length+'…');if(row.inline){row.product.photo=await api.upload(row.inline);row.inline=''}await api.save(row.product);saved++}await reload();$('import-dialog').close();importRows=null;status('Importación completada: '+saved+' productos.')}catch(e){await reload().catch(()=>{});$('import-dialog').close();status('Se guardaron '+saved+' productos antes del error: '+fail(e)+'. Podés volver a importar para completar lo pendiente.')}finally{toggleBusy(false);$('confirm-import').disabled=false}};$('cancel-import').onclick=()=>$('import-dialog').close();$('import-dialog').querySelector('.close').onclick=()=>$('import-dialog').close();
+function setupShirtPreview() {
+  const dialog = $('shirt-preview');
+  const open = $('open-shirt-preview');
+  const canvas = $('shirt-canvas');
+  const context = canvas.getContext('2d');
+  const art = $('shirt-art');
+  const color = $('shirt-color');
+  const scale = $('shirt-scale');
+  const height = $('shirt-height');
+  const download = $('download-shirt-preview');
+  const error = $('shirt-error');
+  const outline = new Path2D('M248 104 Q320 153 392 104 L469 132 L550 253 L466 303 L430 251 L430 543 Q320 557 210 543 L210 251 L174 303 L90 253 L171 132 Z');
+  let image = null;
+  let revision = 0;
+
+  function draw() {
+    context.fillStyle = '#e9e5de';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.save();
+    context.shadowBlur = 26;
+    context.shadowOffsetY = 13;
+    context.shadowColor = '#0004';
+    context.fillStyle = color.value;
+    context.fill(outline);
+    context.restore();
+    context.lineWidth = 2;
+    context.strokeStyle = '#0004';
+    context.stroke(outline);
+    if (image) {
+      const factor = Number(scale.value) / Math.max(image.naturalWidth, image.naturalHeight);
+      const width = image.naturalWidth * factor;
+      const printHeight = image.naturalHeight * factor;
+      context.drawImage(image, (canvas.width - width) / 2, Number(height.value), width, printHeight);
+    }
+    download.disabled = !image;
+  }
+
+  open.addEventListener('click', async () => {
+    open.disabled = true;
+    try {
+      const {data, error: sessionError} = await api.client.auth.getSession();
+      if (sessionError) throw sessionError;
+      if (!data.session || !await api.isAdmin()) throw Error('Volvé a iniciar sesión como administrador.');
+      draw();
+      dialog.showModal();
+    } catch (problem) {
+      status(fail(problem));
+    } finally {
+      open.disabled = false;
+    }
+  });
+
+  for (const control of [color, scale, height]) control.addEventListener('input', draw);
+  art.addEventListener('change', async () => {
+    const file = art.files[0];
+    const token = ++revision;
+    if (!file) return;
+    error.textContent = '';
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 8 * 1024 * 1024) {
+      error.textContent = 'Elegí un PNG, JPG o WebP de hasta 8 MB.';
+      art.value = '';
+      return;
+    }
+    const url = URL.createObjectURL(file);
+    try {
+      const candidate = new Image();
+      candidate.src = url;
+      await candidate.decode();
+      if (token !== revision || !dialog.open) return;
+      image = candidate;
+      draw();
+    } catch {
+      if (token === revision) {
+        error.textContent = 'No pudimos abrir esa imagen.';
+        art.value = '';
+      }
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  });
+
+  download.addEventListener('click', () => {
+    const link = document.createElement('a');
+    link.download = 'vandal-vista-previa.png';
+    link.href = canvas.toDataURL('image/png');
+    link.click();
+  });
+  dialog.addEventListener('close', () => {
+    revision++;
+    image = null;
+    art.value = '';
+    error.textContent = '';
+    draw();
+  });
+}
+
+setupShirtPreview();
+
 async function checkAccess(){const {data,error}=await api.client.auth.getSession();if(error)throw error;const session=data.session;$('signed-in').hidden=!session;$('session-email').textContent=session?.user.email||'';if(!session){$('login-panel').hidden=false;$('admin-content').hidden=true;return}if(!await api.isAdmin()){$('login-panel').hidden=false;$('admin-content').hidden=true;$('auth-error').textContent='Tu usuario inició sesión, pero todavía no tiene permiso de administrador. Revisá vandal_admins en Supabase.';return}await reload();$('login-panel').hidden=true;$('admin-content').hidden=false;$('auth-error').textContent=''}
 $('login-form').onsubmit=async e=>{e.preventDefault();$('sign-in').disabled=true;$('auth-error').textContent='Iniciando sesión…';try{if(!api)api=await window.VandalCloudReady;const {error}=await api.client.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});if(error)throw error;$('password').value='';await checkAccess()}catch(e){$('auth-error').textContent=fail(e)}finally{$('sign-in').disabled=false}};
 $('logout').onclick=async()=>{if(busy)return;try{const {error}=await api.client.auth.signOut();if(error)throw error;showEditor(false);products=[];C.products=[];lastDeleted=null;$('product-list').replaceChildren();await checkAccess()}catch(e){status(fail(e))}};
