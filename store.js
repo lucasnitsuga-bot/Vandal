@@ -2,7 +2,99 @@
 $('#featured').textContent='Cargando colección…';
 try{const cloud=await window.VandalCloudReady;await cloud.load()}catch(e){C.products=[];$('#featured').textContent='No pudimos cargar la colección. Probá recargar la página.';$('#products').textContent='El catálogo no está disponible por el momento.';$('#product-count').textContent='';const retry=document.createElement('button');retry.className='button secondary';retry.textContent='Volver a intentar';retry.onclick=()=>location.reload();$('#products').append(retry);$('.cart-open').disabled=true;return}
 function card(p,featured=false){const b=document.createElement('button');b.className='product-card';b.setAttribute('aria-label','Ver '+p.name);b.dataset.id=p.id;const frame=C.photo(p,{eager:featured});const tag=document.createElement('span');tag.className='photo-tag';tag.textContent={urbano:'URBANO',minimal:'MINIMAL',grafico:'GRÁFICO'}[p.category];const arrow=document.createElement('span');arrow.className='photo-arrow';arrow.textContent='↗';arrow.setAttribute('aria-hidden','true');frame.append(tag,arrow);const info=document.createElement('div');info.className='card-info';const h=document.createElement('h3');h.textContent=p.name;const meta=document.createElement('p');meta.className='card-meta';meta.textContent=p.colors.join(' / ');const price=document.createElement('p');price.className='card-price';price.textContent=C.format(p.price);info.append(h,meta,price);b.append(frame,info);b.onclick=()=>open(p);return b}
-function renderCatalog(){const products=visible(),featured=products.filter(p=>p.featured).slice(0,5);$('#featured').replaceChildren(...featured.map(p=>card(p,true)));if(!featured.length){const note=document.createElement('p');note.className='no-featured';note.textContent='Tu próxima VANDAL está por llegar. Explorá la colección.';$('#featured').append(note)}const filtered=products.filter(p=>filter==='all'||p.category===filter);$('#products').replaceChildren(...filtered.map(p=>card(p)));$('#product-count').textContent=filtered.length+' '+(filtered.length===1?'prenda':'prendas');$('#empty-filter').hidden=filtered.length>0}
+const featuredRoot = $('#featured');
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+let featuredKey;
+let featuredIndex = 0;
+let featuredPaused = reducedMotion.matches;
+let featuredTimer;
+let featuredVisible = true;
+
+function renderFeatured(products) {
+  const marked = products.filter(product => product.featured);
+  const featured = (marked.length ? marked : products).slice(0, 5);
+  const key = JSON.stringify(featured);
+  if (key === featuredKey) return;
+  featuredKey = key;
+  clearInterval(featuredTimer);
+  featuredIndex = Math.min(featuredIndex, Math.max(0, featured.length - 1));
+
+  if (!featured.length) {
+    const note = document.createElement('p');
+    note.className = 'no-featured';
+    note.textContent = 'Próximamente, nuevas remeras.';
+    featuredRoot.replaceChildren(note);
+    return;
+  }
+
+  const slides = featured.map((product, index) => card(product, index === featuredIndex));
+  featuredRoot.replaceChildren(...slides);
+  if (slides.length === 1) return;
+
+  const controls = document.createElement('div');
+  controls.className = 'featured-controls';
+  const position = document.createElement('span');
+  position.className = 'featured-position';
+  controls.append(position);
+
+  function show(index) {
+    featuredIndex = (index + slides.length) % slides.length;
+    slides.forEach((slide, i) => { slide.hidden = i !== featuredIndex; });
+    position.textContent = (featuredIndex + 1) + ' / ' + slides.length;
+  }
+
+  function resetTimer() {
+    clearInterval(featuredTimer);
+    if (featuredPaused) return;
+    featuredTimer = setInterval(() => {
+      if (document.hidden || !featuredVisible || document.querySelector('dialog[open]')) return;
+      if (featuredRoot.matches(':focus-within') || (window.matchMedia('(hover: hover)').matches && featuredRoot.matches(':hover'))) return;
+      show(featuredIndex + 1);
+    }, 5000);
+  }
+
+  function control(text, label, action) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = text;
+    button.setAttribute('aria-label', label);
+    button.addEventListener('click', action);
+    controls.append(button);
+    return button;
+  }
+
+  control('←', 'Remera anterior', () => { show(featuredIndex - 1); resetTimer(); });
+  control('→', 'Remera siguiente', () => { show(featuredIndex + 1); resetTimer(); });
+  const pause = control('', '', () => {
+    featuredPaused = !featuredPaused;
+    updatePause();
+    resetTimer();
+  });
+
+  function updatePause() {
+    pause.textContent = featuredPaused ? '▶︎' : 'Ⅱ';
+    pause.setAttribute('aria-label', featuredPaused ? 'Reproducir carrusel' : 'Pausar carrusel');
+  }
+
+  featuredRoot.append(controls);
+  show(featuredIndex);
+  updatePause();
+  resetTimer();
+}
+
+if ('IntersectionObserver' in window) {
+  const observer = new IntersectionObserver(([entry]) => {
+    featuredVisible = entry.isIntersecting;
+  });
+  observer.observe(featuredRoot);
+}
+reducedMotion.addEventListener('change', event => {
+  featuredPaused = event.matches;
+  featuredKey = undefined;
+  renderFeatured(visible());
+});
+
+function renderCatalog(){const products=visible();renderFeatured(products);const filtered=products.filter(p=>filter==='all'||p.category===filter);$('#products').replaceChildren(...filtered.map(p=>card(p)));$('#product-count').textContent=filtered.length+' '+(filtered.length===1?'prenda':'prendas');$('#empty-filter').hidden=filtered.length>0}
 function open(p){current=p;$('#product-title').textContent=p.name;$('#product-description').textContent=p.description;$('#product-price').textContent=C.format(p.price);$('#detail-photo').replaceChildren(C.photo(p,{eager:true}));$('#product-color-select').replaceChildren(...p.colors.map(c=>new Option(c,c)));$('#size').replaceChildren(new Option('Seleccioná tu talle',''),...p.sizes.map(s=>new Option(s,s)));$('#quantity').value=1;$('#product-error').textContent='';pd.showModal()}
 function pick(){const p=C.products.find(x=>x.id===current?.id),size=$('#size').value,color=$('#product-color-select').value,qty=Number($('#quantity').value);if(!p?.visible||!p.sizes.includes(size)||!p.colors.includes(color)||!Number.isInteger(qty)||qty<1||qty>99){$('#product-error').textContent='Seleccioná un talle, un color y una cantidad de 1 a 99.';return null}return {id:p.id,size,color,qty}}
 function resolve(line){const p=C.products.find(p=>p.id===line.id);return p?.visible&&p.sizes.includes(line.size)&&p.colors.includes(line.color)?p:null}
