@@ -22,3 +22,29 @@
 @media (max-width: 620px) {
   .shirt-preview-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+.shirt-side-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.shirt-side-controls [aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--bg);
+}
+.shirt-order {
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.shirt-order-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.shirt-order-fields input { width: 100%; }
+.shirt-order .button + .button { margin-top: 8px; }
+
+#send-shirt-order[hidden], #shirt-chest[hidden] { display: none; }
