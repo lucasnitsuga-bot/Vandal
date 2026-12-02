@@ -94,9 +94,15 @@
             <dialog id="shirt-preview" aria-labelledby="shirt-preview-title">
                 <form method="dialog"><button class="close" aria-label="Cerrar probador">×</button></form>
                 <h2 id="shirt-preview-title">Diseñá tu remera</h2>
-                <p>Probá tu estampa en una remera. La imagen se procesa en este dispositivo.</p>
+                <p>Probá tu estampa en una remera. Prepará el frente y la espalda. Las imágenes se procesan en este dispositivo.</p>
                 <div class="shirt-preview-grid">
-                    <canvas id="shirt-canvas" width="640" height="640" role="img" aria-label="Vista previa de la remera"></canvas>
+                    <div>
+                        <div class="shirt-side-controls" role="group" aria-label="Lado de la remera">
+                            <button type="button" id="shirt-front" class="small-button" aria-pressed="true">Frente</button>
+                            <button type="button" id="shirt-back" class="small-button" aria-pressed="false">Espalda</button>
+                        </div>
+                        <canvas id="shirt-canvas" width="640" height="640" role="img" aria-label="Vista previa de la remera"></canvas>
+                    </div>
                     <div class="shirt-preview-controls">
                         <label for="shirt-art">Estampa</label>
                         <input id="shirt-art" type="file" accept="image/png,image/jpeg,image/webp">
@@ -110,15 +116,34 @@
                         <select id="shirt-color">
                             <option value="#242424">Negro</option>
                             <option value="#f7f6f1">Blanco</option>
-                            <option value="#e7d7bd">Marfil</option>
+                            <option value="#999999">Gris</option>
                         </select>
                         <label for="shirt-scale">Tamaño de la estampa</label>
-                        <input id="shirt-scale" type="range" min="70" max="190" value="135">
+                        <input id="shirt-scale" type="range" min="30" max="330" value="135">
+                        <label for="shirt-x">Posición horizontal</label>
+                        <input id="shirt-x" type="range" min="195" max="445" value="320">
                         <label for="shirt-height">Altura de la estampa</label>
-                        <input id="shirt-height" type="range" min="168" max="340" value="214">
+                        <input id="shirt-height" type="range" min="125" max="450" value="214">
+                        <div class="shirt-side-controls">
+                            <button type="button" id="shirt-center" class="small-button">Centrar</button>
+                            <button type="button" id="shirt-chest" class="small-button">Logo al corazón</button>
+                            <button type="button" id="shirt-remove-art" class="small-button" disabled>Quitar estampa</button>
+                        </div>
+                        <p id="shirt-art-name" aria-live="polite"></p>
                         <p id="shirt-error" role="status" class="error"></p>
                         <button id="download-shirt-preview" class="button secondary" type="button" disabled>Descargar vista previa</button>
                     </div>
+                </div>
+                <div class="shirt-order">
+                    <h3>Pedido de prueba</h3>
+                    <p>Descargá el paquete y adjuntalo al chat de WhatsApp.</p>
+                    <div class="shirt-order-fields">
+                        <div><label for="shirt-size">Talle</label><input id="shirt-size" maxlength="20" placeholder="Ej. XL"></div>
+                        <div><label for="shirt-quantity">Cantidad</label><input id="shirt-quantity" type="number" inputmode="numeric" min="1" max="99" value="1"></div>
+                    </div>
+                    <button id="prepare-shirt-order" class="button primary" type="button" disabled>Preparar pedido</button>
+                    <a id="send-shirt-order" class="button secondary" target="_blank" rel="noopener noreferrer" hidden>Abrir WhatsApp</a>
+                    <p id="shirt-order-status" role="status"></p>
                 </div>
             </dialog>
         </div>
