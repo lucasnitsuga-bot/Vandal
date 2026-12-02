@@ -1,1 +1,78 @@
-.featured{display:flex;overflow-x:auto;gap:20px;scroll-snap-type:x mandatory;scrollbar-width:thin;scrollbar-color:var(--lilac) transparent;padding-bottom:8px}.featured .product-card,.featured .product-card:nth-child(n+4){display:block;flex:0 0 calc((100% - 40px)/3);scroll-snap-align:start}.featured .photo-frame{aspect-ratio:4/4.4}.featured .no-featured{flex:1}@media(max-width:600px){.featured{gap:12px}.featured .product-card,.featured .product-card:nth-child(n+3){display:block;flex:0 0 72%}.featured .photo-frame{aspect-ratio:4/4.3}}
+/* La primera destacada acompaña al titular. Las demás siguen en el carrusel. */
+.intro {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  column-gap: clamp(28px, 5vw, 84px);
+  padding-top: clamp(24px, 4vw, 56px);
+  padding-bottom: 20px;
+}
+
+.intro .intro-head {
+  display: grid;
+  justify-items: start;
+  gap: 20px;
+  margin: 0;
+}
+
+.intro h1 {
+  font-size: clamp(56px, 7vw, 112px);
+  margin: 10px 0 0;
+}
+.intro .intro-aside { max-width: none; }
+.intro .intro-foot { grid-column: 1 / -1; padding: 16px 0; }
+
+.intro .featured {
+  display: flex;
+  min-width: 0;
+  overflow-x: auto;
+  gap: 16px;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: thin;
+  scrollbar-color: var(--lilac) transparent;
+  padding-bottom: 8px;
+}
+.intro .featured .product-card {
+  display: block;
+  flex: 0 0 100%;
+  scroll-snap-align: start;
+}
+.intro .featured .photo-frame {
+  aspect-ratio: 5 / 4;
+  max-height: 400px;
+}
+.intro .featured .no-featured { flex: 1; }
+.intro .featured .card-info {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 12px;
+}
+.intro .featured .card-info h3 { margin: 0; }
+.intro .featured .card-info::after {
+  content: "Ver remera";
+  grid-column: 1 / -1;
+  width: fit-content;
+  font-size: 11px;
+  font-weight: 600;
+  border-bottom: 1px solid currentColor;
+}
+
+@media (max-width: 600px) {
+  .intro {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 16px;
+    padding-top: 22px;
+  }
+  .intro .intro-head { gap: 12px; }
+  .intro h1 {
+    font-size: clamp(45px, 11vw, 65px);
+    margin-top: 7px;
+  }
+  .intro .intro-head .eyebrow { margin-bottom: 0; }
+  .intro .intro-aside { margin-top: 0; padding-bottom: 0; }
+  .intro .featured .photo-frame {
+    aspect-ratio: 5 / 4;
+    max-height: 36vh;
+  }
+  .intro .intro-foot { padding-top: 0; }
+}
