@@ -23,35 +23,88 @@ function setupShirtPreview() {
   const canvas = $('shirt-canvas');
   const context = canvas.getContext('2d');
   const art = $('shirt-art');
+  const fit = $('shirt-fit');
   const color = $('shirt-color');
   const scale = $('shirt-scale');
   const height = $('shirt-height');
   const download = $('download-shirt-preview');
   const error = $('shirt-error');
-  const outline = new Path2D('M248 104 Q320 153 392 104 L469 132 L550 253 L466 303 L430 251 L430 543 Q320 557 210 543 L210 251 L174 303 L90 253 L171 132 Z');
+  const templates = new Map();
+  let template = null;
+  let fitRevision = 0;
   let image = null;
   let revision = 0;
+
+  function loadTemplate(cut) {
+    if (!templates.has(cut)) {
+      const pending = (async () => {
+        const photo = new Image();
+        photo.src = 'assets/probador-' + cut + '.png';
+        await photo.decode();
+        const layer = document.createElement('canvas');
+        layer.width = canvas.width;
+        layer.height = canvas.height;
+        const pixels = layer.getContext('2d', { willReadFrequently: true });
+        const ratio = Math.min(layer.width / photo.naturalWidth, layer.height / photo.naturalHeight);
+        const width = photo.naturalWidth * ratio;
+        const photoHeight = photo.naturalHeight * ratio;
+        pixels.drawImage(photo, (layer.width - width) / 2, (layer.height - photoHeight) / 2, width, photoHeight);
+        return { layer, pixels, original: pixels.getImageData(0, 0, layer.width, layer.height), tinted: pixels.createImageData(layer.width, layer.height), color: null };
+      })();
+      templates.set(cut, pending);
+      pending.catch(() => templates.delete(cut));
+    }
+    return templates.get(cut);
+  }
+
+  function tint(selected) {
+    if (selected.color === color.value) return;
+    const rgb = color.value.slice(1).match(/../g).map(channel => parseInt(channel, 16));
+    const source = selected.original.data;
+    const target = selected.tinted.data;
+    for (let i = 0; i < source.length; i += 4) {
+      const luma = 0.2126 * source[i] + 0.7152 * source[i + 1] + 0.0722 * source[i + 2];
+      const texture = luma / 172;
+      for (let channel = 0; channel < 3; channel++) {
+        const base = rgb[channel];
+        target[i + channel] = texture <= 1 ? base * texture : base + (255 - base) * (texture - 1) * .55;
+      }
+      target[i + 3] = source[i + 3];
+    }
+    selected.pixels.putImageData(selected.tinted, 0, 0);
+    selected.color = color.value;
+  }
 
   function draw() {
     context.fillStyle = '#e9e5de';
     context.fillRect(0, 0, canvas.width, canvas.height);
-    context.save();
-    context.shadowBlur = 26;
-    context.shadowOffsetY = 13;
-    context.shadowColor = '#0004';
-    context.fillStyle = color.value;
-    context.fill(outline);
-    context.restore();
-    context.lineWidth = 2;
-    context.strokeStyle = '#0004';
-    context.stroke(outline);
-    if (image) {
+    if (template) {
+      tint(template);
+      context.drawImage(template.layer, 0, 0);
+    }
+    if (image && template) {
       const factor = Number(scale.value) / Math.max(image.naturalWidth, image.naturalHeight);
       const width = image.naturalWidth * factor;
       const printHeight = image.naturalHeight * factor;
       context.drawImage(image, (canvas.width - width) / 2, Number(height.value), width, printHeight);
     }
-    download.disabled = !image;
+    download.disabled = !image || !template;
+  }
+
+  async function changeFit() {
+    const token = ++fitRevision;
+    template = null;
+    draw();
+    error.textContent = 'Cargando remera…';
+    try {
+      const selected = await loadTemplate(fit.value);
+      if (token !== fitRevision) return;
+      template = selected;
+      error.textContent = '';
+      draw();
+    } catch {
+      if (token === fitRevision) error.textContent = 'No pudimos cargar este corte. Probá con otro.';
+    }
   }
 
   open.addEventListener('click', async () => {
@@ -60,8 +113,8 @@ function setupShirtPreview() {
       const {data, error: sessionError} = await api.client.auth.getSession();
       if (sessionError) throw sessionError;
       if (!data.session || !await api.isAdmin()) throw Error('Volvé a iniciar sesión como administrador.');
-      draw();
       dialog.showModal();
+      changeFit();
     } catch (problem) {
       status(fail(problem));
     } finally {
@@ -69,6 +122,7 @@ function setupShirtPreview() {
     }
   });
 
+  fit.addEventListener('change', changeFit);
   for (const control of [color, scale, height]) control.addEventListener('input', draw);
   art.addEventListener('change', async () => {
     const file = art.files[0];
@@ -106,6 +160,8 @@ function setupShirtPreview() {
   });
   dialog.addEventListener('close', () => {
     revision++;
+    fitRevision++;
+    template = null;
     image = null;
     art.value = '';
     error.textContent = '';
