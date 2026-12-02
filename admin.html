@@ -47,6 +47,11 @@
                 <button id="open-shirt-preview" class="button secondary" type="button">Diseñar mi remera</button><button id="export"
                     class="button secondary">Exportar catálogo</button><label class="button secondary import">Importar
                     catálogo<input type="file" id="import" accept="application/json,.json"></label></div>
+            <details id="custom-inbox" class="custom-inbox">
+                <summary>Solicitudes personalizadas <span id="custom-unread" aria-live="polite"></span></summary>
+                <div id="custom-requests"></div>
+                <button id="custom-more" class="small-button" type="button" hidden>Ver más solicitudes</button>
+            </details>
             <div class="admin-status">
                 <p id="featured-count"></p>
                 <p id="status" role="status"></p>
@@ -135,14 +140,15 @@
                     </div>
                 </div>
                 <div class="shirt-order">
-                    <h3>Pedido de prueba</h3>
-                    <p>Descargá el paquete y adjuntalo al chat de WhatsApp.</p>
+                    <h3>Solicitá tu remera</h3>
+                    <p>Guardaremos tu diseño y usaremos tu número para confirmar los detalles del pedido.</p>
                     <div class="shirt-order-fields">
                         <div><label for="shirt-size">Talle</label><input id="shirt-size" maxlength="20" placeholder="Ej. XL"></div>
                         <div><label for="shirt-quantity">Cantidad</label><input id="shirt-quantity" type="number" inputmode="numeric" min="1" max="99" value="1"></div>
                     </div>
-                    <button id="prepare-shirt-order" class="button primary" type="button" disabled>Preparar pedido</button>
-                    <a id="send-shirt-order" class="button secondary" target="_blank" rel="noopener noreferrer" hidden>Abrir WhatsApp</a>
+                    <label for="shirt-phone">Número de contacto</label>
+                    <input id="shirt-phone" type="tel" autocomplete="tel" maxlength="30" placeholder="Ej. +595 981 123456">
+                    <button id="prepare-shirt-order" class="button primary" type="button" disabled>Solicitar diseño</button>
                     <p id="shirt-order-status" role="status"></p>
                 </div>
             </dialog>

@@ -47,4 +47,14 @@
 .shirt-order-fields input { width: 100%; }
 .shirt-order .button + .button { margin-top: 8px; }
 
-#send-shirt-order[hidden], #shirt-chest[hidden] { display: none; }
+#shirt-chest[hidden] { display: none; }
+
+.custom-inbox { margin-block: 20px; padding: 16px; border: 1px solid var(--line); }
+.custom-inbox summary { cursor: pointer; font-weight: 700; }
+.custom-request { border-top: 1px solid var(--line); padding-block: 12px; }
+.custom-request h3, .custom-request p { margin-block: 6px; }
+.custom-request details { margin-top: 10px; }
+.custom-request-files { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
+.custom-request-files img { display: block; width: 100%; height: auto; }
+#shirt-phone { display: block; width: 100%; margin-bottom: 12px; }
+#custom-more[hidden] { display: none; }
