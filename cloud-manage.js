@@ -17,57 +17,155 @@ $('export').onclick=async()=>{if(busy)return;try{await reload();const blob=new B
 function validateImport(data){if(![1,2,3].includes(data.version)||!Array.isArray(data.products)||data.products.length>100)throw Error('Archivo de catálogo incompatible.');const ids=new Set();return data.products.map((p,i)=>{if(ids.has(p.id))throw Error('Hay productos repetidos en el archivo.');ids.add(p.id);const inline=data.version===2&&typeof p.photo==='string'&&/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(p.photo)&&p.photo.length<=1800000?p.photo:'';const normalized={...p,description:p.description||'',featured:data.version===1?!!p.rack:!!p.featured,sort_order:p.sort_order??i,photo:inline||data.version===1?'':p.photo||''};api.clean(normalized);return {product:normalized,inline}})}
 $('import').onchange=async()=>{if(busy)return;try{const file=$('import').files[0];if(!file)return;if(file.size>8*1024*1024)throw Error('El archivo supera 8 MB.');importRows=validateImport(JSON.parse(await file.text()));$('import-message').textContent='Se guardarán '+importRows.length+' productos en Supabase. Los que tengan el mismo identificador se actualizarán. Los demás productos actuales se conservan. Las fotos locales del respaldo se subirán automáticamente.';$('import-dialog').showModal()}catch(e){status('No se pudo leer el archivo: '+fail(e))}finally{$('import').value=''}};
 $('confirm-import').onclick=async()=>{if(!importRows||busy)return;toggleBusy(true);$('confirm-import').disabled=true;let saved=0;try{await reload();const merged=new Map(products.map(p=>[p.id,p]));importRows.forEach(row=>merged.set(row.product.id,row.product));if([...merged.values()].filter(p=>p.visible&&p.featured).length>5)throw Error('La combinación supera 5 destacadas. Quitá destacados antes de importar.');for(const row of importRows){status('Importando '+(saved+1)+' de '+importRows.length+'…');if(row.inline){row.product.photo=await api.upload(row.inline);row.inline=''}await api.save(row.product);saved++}await reload();$('import-dialog').close();importRows=null;status('Importación completada: '+saved+' productos.')}catch(e){await reload().catch(()=>{});$('import-dialog').close();status('Se guardaron '+saved+' productos antes del error: '+fail(e)+'. Podés volver a importar para completar lo pendiente.')}finally{toggleBusy(false);$('confirm-import').disabled=false}};$('cancel-import').onclick=()=>$('import-dialog').close();$('import-dialog').querySelector('.close').onclick=()=>$('import-dialog').close();
-function createShirtOrderZip(files) {
-  const table = Uint32Array.from({length: 256}, (_, byte) => {
-    let value = byte;
-    for (let bit = 0; bit < 8; bit++) value = (value >>> 1) ^ ((value & 1) ? 0xedb88320 : 0);
-    return value;
-  });
-  const locals = [];
-  const entries = [];
-  const encoder = new TextEncoder();
-  let offset = 0;
-  let directorySize = 0;
+const requestTable = 'vandal_custom_requests';
+const requestBucket = 'vandal-request-files';
+let inboxBusy = false, inboxLimit = 20;
 
-  // Store entries without compression so the originals remain byte-for-byte intact.
-  for (const [filename, bytes] of files) {
-    const name = encoder.encode(filename);
-    let crc = 0xffffffff;
-    for (const byte of bytes) crc = table[(crc ^ byte) & 255] ^ (crc >>> 8);
-    crc = (crc ^ 0xffffffff) >>> 0;
-
-    const local = new Uint8Array(30 + name.length);
-    const localView = new DataView(local.buffer);
-    localView.setUint32(0, 0x04034b50, true);
-    localView.setUint16(4, 20, true);
-    localView.setUint16(12, 33, true);
-    localView.setUint32(14, crc, true);
-    localView.setUint32(18, bytes.length, true);
-    localView.setUint32(22, bytes.length, true);
-    localView.setUint16(26, name.length, true);
-    local.set(name, 30);
-
-    const entry = new Uint8Array(46 + name.length);
-    const entryView = new DataView(entry.buffer);
-    entryView.setUint32(0, 0x02014b50, true);
-    entryView.setUint16(4, 20, true);
-    entry.set(local.subarray(4, 28), 6);
-    entryView.setUint32(42, offset, true);
-    entry.set(name, 46);
-    entries.push(entry);
-    locals.push(local, bytes);
-    offset += local.length + bytes.length;
-    directorySize += entry.length;
+function customRequestError(error) {
+  if (['PGRST205', '42P01'].includes(error?.code) || /bucket not found/i.test(error?.message || '')) {
+    return 'Falta activar las solicitudes personalizadas en Supabase.';
   }
-
-  const end = new DataView(new ArrayBuffer(22));
-  end.setUint32(0, 0x06054b50, true);
-  end.setUint16(8, entries.length, true);
-  end.setUint16(10, entries.length, true);
-  end.setUint32(12, directorySize, true);
-  end.setUint32(16, offset, true);
-  return new Blob([...locals, ...entries, end.buffer], {type: 'application/zip'});
+  return fail(error);
 }
+
+async function saveCustomRequest(order, files) {
+  const {data, error} = await api.client.auth.getSession();
+  if (error) throw error;
+  if (!data.session) throw Error('Volvé a iniciar sesión para enviar la solicitud.');
+  const folder = data.session.user.id + '/' + order.id + '/';
+  const storage = api.client.storage.from(requestBucket);
+  const paths = files.map(([filename]) => folder + filename);
+  try {
+    for (const [index, [, file]] of files.entries()) {
+      const {error: uploadError} = await storage.upload(paths[index], file, {contentType: file.type});
+      if (uploadError) throw uploadError;
+    }
+    const {error: insertError} = await api.client.from(requestTable).insert(order);
+    if (insertError) throw insertError;
+  } catch (problem) {
+    // The insert may have succeeded even if its response was lost.
+    const result = await api.client.from(requestTable).select('id').eq('id', order.id).maybeSingle();
+    if (result.data) return;
+    if (!result.error) await storage.remove(paths);
+    throw problem;
+  }
+}
+
+function requestElement(tag, value) {
+  const element = document.createElement(tag);
+  element.textContent = value;
+  return element;
+}
+
+async function openRequest(row, container, badge) {
+  const files = [
+    {name: 'vista-frente.png', label: 'Frente', preview: true},
+    {name: 'vista-espalda.png', label: 'Espalda', preview: true}
+  ];
+  for (const [side, label] of [['frente', 'Frente'], ['espalda', 'Espalda']]) {
+    const name = row.artwork?.[side]?.archivo;
+    if (['png', 'jpg', 'webp'].some(ext => name === 'estampa-' + side + '.' + ext)) {
+      files.push({name, label: 'Estampa original · ' + label, preview: false});
+    }
+  }
+  const storage = api.client.storage.from(requestBucket);
+  const folder = row.created_by + '/' + row.id + '/';
+  const links = await Promise.all(files.map(async file => {
+    const options = file.preview ? undefined : {download: file.name};
+    const {data, error} = await storage.createSignedUrl(folder + file.name, 600, options);
+    if (error) throw error;
+    const link = requestElement('a', file.preview ? '' : file.label);
+    link.href = data.signedUrl;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    if (file.preview) {
+      const image = document.createElement('img');
+      image.src = data.signedUrl;
+      image.alt = 'Vista de la remera · ' + file.label;
+      link.append(image, requestElement('span', file.label));
+    }
+    return link;
+  }));
+  container.replaceChildren(...links);
+  if (row.read_at) return;
+  const now = new Date().toISOString();
+  const {error} = await api.client.from(requestTable).update({read_at: now}).eq('id', row.id);
+  if (error) throw error;
+  row.read_at = now;
+  badge.remove();
+  void refreshCustomInbox();
+}
+
+function renderRequest(row) {
+  const article = document.createElement('article');
+  article.className = 'custom-request';
+  const cuts = {basica: 'Básica', oversize: 'Oversize', boxy: 'Boxy'};
+  const heading = requestElement('h3', cuts[row.cut] + ' · ' + row.color + ' · Talle ' + row.size);
+  const badge = requestElement('strong', 'Nueva');
+  if (!row.read_at) heading.append(' ', badge);
+  const date = new Intl.DateTimeFormat('es-PY', {dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Asuncion'}).format(new Date(row.created_at));
+  const meta = requestElement('p', date + ' · Cantidad ' + row.quantity + ' · Ref. ' + row.id.slice(0, 8).toUpperCase());
+  const contact = requestElement('a', row.phone);
+  contact.href = 'tel:' + row.phone;
+  const views = document.createElement('details');
+  views.append(requestElement('summary', 'Ver diseño y archivos'));
+  const gallery = document.createElement('div');
+  gallery.className = 'custom-request-files';
+  views.append(gallery);
+  views.addEventListener('toggle', async () => {
+    if (!views.open) return;
+    gallery.textContent = 'Cargando archivos…';
+    try {
+      await openRequest(row, gallery, badge);
+    } catch (error) {
+      gallery.append(requestElement('p', customRequestError(error)));
+    }
+  });
+  article.append(heading, meta, 'Contacto: ', contact, views);
+  return article;
+}
+
+async function refreshCustomInbox() {
+  if (inboxBusy || !api || $('admin-content').hidden) return;
+  inboxBusy = true;
+  const list = $('custom-requests');
+  try {
+    const unread = await api.client.from(requestTable).select('id', {count: 'exact', head: true}).is('read_at', null);
+    if (unread.error) throw unread.error;
+    if ($('admin-content').hidden) return;
+    $('custom-unread').textContent = unread.count ? '· ' + unread.count + (unread.count === 1 ? ' nueva' : ' nuevas') : '';
+    if (!$('custom-inbox').open || list.querySelector('details[open]')) return;
+    const result = await api.client.from(requestTable).select('*').order('created_at', {ascending: false}).order('id').limit(inboxLimit + 1);
+    if (result.error) throw result.error;
+    if ($('admin-content').hidden || list.querySelector('details[open]')) return;
+    const rows = result.data.slice(0, inboxLimit);
+    const key = JSON.stringify(rows);
+    if (list.dataset.version !== key) {
+      list.replaceChildren(...(rows.length ? rows.map(renderRequest) : [requestElement('p', 'Todavía no hay solicitudes.')]));
+      list.dataset.version = key;
+    }
+    $('custom-more').hidden = result.data.length <= inboxLimit;
+  } catch (error) {
+    if ($('custom-inbox').open && !list.querySelector('details[open]')) {
+      list.textContent = customRequestError(error);
+      delete list.dataset.version;
+    }
+  } finally {
+    inboxBusy = false;
+  }
+}
+
+$('custom-inbox').addEventListener('toggle', () => {
+  if ($('custom-inbox').open) void refreshCustomInbox();
+});
+$('custom-more').addEventListener('click', () => {
+  $('custom-requests').querySelectorAll('details[open]').forEach(item => { item.open = false; });
+  inboxLimit += 20;
+  void refreshCustomInbox();
+});
+setInterval(() => {
+  if (!document.hidden) void refreshCustomInbox();
+}, 15000);
 
 function setupShirtPreview() {
   const dialog = $('shirt-preview');
@@ -83,7 +181,7 @@ function setupShirtPreview() {
   const front = $('shirt-front');
   const back = $('shirt-back');
   const prepare = $('prepare-shirt-order');
-  const send = $('send-shirt-order');
+  const phone = $('shirt-phone');
   const orderStatus = $('shirt-order-status');
   const size = $('shirt-size');
   const quantity = $('shirt-quantity');
@@ -96,13 +194,13 @@ function setupShirtPreview() {
   let designs = {front: blankSide(), back: blankSide()};
   let side = 'front';
   let exporting = false;
+  let submittedRevision = -1;
   let orderRevision = 0;
 
   function invalidateOrder() {
     orderRevision++;
-    send.hidden = true;
-    send.removeAttribute('href');
     orderStatus.textContent = '';
+    if (!exporting) prepare.disabled = !Object.values(designs).some(item => item.file);
   }
 
   function loadTemplate(cut) {
@@ -174,7 +272,7 @@ function setupShirtPreview() {
     const design = designs[side];
     paint(context, template, design, color.value);
     download.disabled = !design.image || !template;
-    prepare.disabled = exporting || !Object.values(designs).some(item => item.file);
+    prepare.disabled = exporting || submittedRevision === orderRevision || !Object.values(designs).some(item => item.file);
     $('shirt-remove-art').disabled = !design.file;
     $('shirt-art-name').textContent = design.file?.name || '';
   }
@@ -239,6 +337,7 @@ function setupShirtPreview() {
   color.addEventListener('change', () => { invalidateOrder(); draw(); });
   size.addEventListener('input', invalidateOrder);
   quantity.addEventListener('input', invalidateOrder);
+  phone.addEventListener('input', invalidateOrder);
   for (const [control, property] of [[scale, 'scale'], [horizontal, 'x'], [height, 'y']]) {
     control.addEventListener('input', () => {
       designs[side][property] = Number(control.value);
@@ -317,22 +416,29 @@ function setupShirtPreview() {
       orderStatus.textContent = 'Indicá el talle y una cantidad de 1 a 99.';
       return;
     }
+    const contact = phone.value.replace(/[\s().-]/g, '');
+    if (!/^\+?[0-9]{8,15}$/.test(contact)) {
+      orderStatus.textContent = 'Ingresá un número de contacto válido.';
+      return;
+    }
+
     invalidateOrder();
     const token = orderRevision;
     const cut = fit.value;
     const shade = color.value;
     const snapshot = Object.entries(designs).map(([view, design]) => [view, {...design}]);
     const order = {
-      referencia: 'VANDAL-' + crypto.randomUUID().slice(0, 8).toUpperCase(),
-      tipo: 'Prueba privada',
-      corte: fit.selectedOptions[0].textContent.trim(),
-      color: color.selectedOptions[0].textContent.trim(),
-      talle: size.value.trim(),
-      cantidad: count
+      id: crypto.randomUUID(),
+      phone: contact,
+      cut,
+      color: {'#242424': 'negro', '#f7f6f1': 'blanco', '#999999': 'gris'}[shade],
+      size: size.value.trim(),
+      quantity: count,
+      artwork: {}
     };
     exporting = true;
     draw();
-    orderStatus.textContent = 'Preparando el paquete…';
+    orderStatus.textContent = 'Guardando solicitud…';
     try {
       const files = [];
       const previews = document.createElement('canvas');
@@ -344,29 +450,24 @@ function setupShirtPreview() {
         const mockup = await loadTemplate(templateKey(cut, view));
         paint(target, mockup, design, shade);
         const png = await new Promise(resolve => previews.toBlob(resolve, 'image/png'));
-        if (!png) throw Error('No pudimos exportar la vista previa.');
-        files.push(['vista-' + label + '.png', new Uint8Array(await png.arrayBuffer())]);
+        if (!png) throw Error('No pudimos generar la vista previa.');
+        files.push(['vista-' + label + '.png', png]);
         if (design.file) {
           const ext = {'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp'}[design.file.type];
           const filename = 'estampa-' + label + '.' + ext;
-          files.push([filename, new Uint8Array(await design.file.arrayBuffer())]);
-          order[label] = {archivo: filename, nombreOriginal: design.file.name, escala: design.scale, centroX: design.x, bordeSuperiorY: design.y};
+          files.push([filename, design.file]);
+          order.artwork[label] = {archivo: filename, nombreOriginal: design.file.name, escala: design.scale, centroX: design.x, bordeSuperiorY: design.y};
         }
       }
-      files.push(['pedido.json', new TextEncoder().encode(JSON.stringify(order, null, 2))]);
       if (token !== orderRevision || !dialog.open) return;
-      const url = URL.createObjectURL(createShirtOrderZip(files));
-      saveDownload(url, order.referencia + '.zip');
-      setTimeout(() => URL.revokeObjectURL(url), 60000);
-      const message = 'Hola, VANDAL. Este es un pedido de prueba.\n'
-        + 'Referencia: ' + order.referencia + '\n'
-        + order.corte + ' / ' + order.color + ' / Talle ' + order.talle + ' / Cantidad ' + count
-        + '\nAdjunto el paquete con las vistas y los archivos de la estampa.';
-      send.href = 'https://wa.me/595985780905?text=' + encodeURIComponent(message);
-      send.hidden = false;
-      orderStatus.textContent = 'Paquete listo. Abrí WhatsApp y adjuntá el ZIP descargado.';
+      await saveCustomRequest(order, files);
+      submittedRevision = token;
+      void refreshCustomInbox();
+      if (token === orderRevision) {
+        orderStatus.textContent = 'Solicitud guardada. Referencia ' + order.id.slice(0, 8).toUpperCase() + '.';
+      }
     } catch (problem) {
-      if (token === orderRevision) orderStatus.textContent = fail(problem);
+      if (token === orderRevision) orderStatus.textContent = customRequestError(problem);
     } finally {
       exporting = false;
       draw();
@@ -380,6 +481,7 @@ function setupShirtPreview() {
     side = 'front';
     template = null;
     art.value = '';
+    phone.value = '';
     error.textContent = '';
     syncControls();
     draw();
@@ -388,8 +490,8 @@ function setupShirtPreview() {
 
 setupShirtPreview();
 
-async function checkAccess(){const {data,error}=await api.client.auth.getSession();if(error)throw error;const session=data.session;$('signed-in').hidden=!session;$('session-email').textContent=session?.user.email||'';if(!session){$('login-panel').hidden=false;$('admin-content').hidden=true;return}if(!await api.isAdmin()){$('login-panel').hidden=false;$('admin-content').hidden=true;$('auth-error').textContent='Tu usuario inició sesión, pero todavía no tiene permiso de administrador. Revisá vandal_admins en Supabase.';return}await reload();$('login-panel').hidden=true;$('admin-content').hidden=false;$('auth-error').textContent=''}
+async function checkAccess(){const {data,error}=await api.client.auth.getSession();if(error)throw error;const session=data.session;$('signed-in').hidden=!session;$('session-email').textContent=session?.user.email||'';if(!session){$('login-panel').hidden=false;$('admin-content').hidden=true;return}if(!await api.isAdmin()){$('login-panel').hidden=false;$('admin-content').hidden=true;$('auth-error').textContent='Tu usuario inició sesión, pero todavía no tiene permiso de administrador. Revisá vandal_admins en Supabase.';return}await reload();$('login-panel').hidden=true;$('admin-content').hidden=false;$('auth-error').textContent='';void refreshCustomInbox()}
 $('login-form').onsubmit=async e=>{e.preventDefault();$('sign-in').disabled=true;$('auth-error').textContent='Iniciando sesión…';try{if(!api)api=await window.VandalCloudReady;const {error}=await api.client.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});if(error)throw error;$('password').value='';await checkAccess()}catch(e){$('auth-error').textContent=fail(e)}finally{$('sign-in').disabled=false}};
-$('logout').onclick=async()=>{if(busy)return;try{const {error}=await api.client.auth.signOut();if(error)throw error;showEditor(false);products=[];C.products=[];lastDeleted=null;$('product-list').replaceChildren();await checkAccess()}catch(e){status(fail(e))}};
+$('logout').onclick=async()=>{if(busy)return;try{const {error}=await api.client.auth.signOut();if(error)throw error;showEditor(false);products=[];C.products=[];lastDeleted=null;$('product-list').replaceChildren();$('custom-inbox').open=false;$('custom-unread').textContent='';$('custom-requests').replaceChildren();delete $('custom-requests').dataset.version;inboxLimit=20;await checkAccess()}catch(e){status(fail(e))}};
 try{api=await window.VandalCloudReady;await checkAccess()}catch(e){$('auth-error').textContent='No se pudo conectar con Supabase: '+fail(e)}
 })();
