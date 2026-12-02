@@ -1,1 +1,24 @@
 .login-panel{max-width:480px;margin:30px auto;border:1px solid var(--line);padding:32px;background:var(--surface)}.login-panel h2{font-size:46px;margin-bottom:24px}.login-panel>p:not(.eyebrow){color:var(--muted);font-size:12px;line-height:1.8}.login-panel label{margin-top:22px}.login-panel .button{margin-top:25px}#signed-in p{font-size:11px;color:var(--muted);margin-bottom:8px;overflow-wrap:anywhere}#import-dialog{max-width:550px}#import-dialog h2{font-size:44px;margin-bottom:25px}#import-dialog p:not(.eyebrow){font-size:12px;line-height:1.8}#import-dialog .button{margin-top:14px}@media(max-width:650px){.login-panel{padding:24px;margin-top:20px}.login-panel h2{font-size:40px}.admin-main .section-title{display:block}#signed-in{margin-top:20px}.admin-body #signed-in p{display:block}}
+
+.shirt-preview-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, .75fr);
+  align-items: start;
+  gap: 24px;
+}
+#shirt-canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: #e9e5de;
+}
+.shirt-preview-controls {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.shirt-preview-controls :is(input, select) { width: 100%; }
+.shirt-preview-controls label { margin: 0; }
+@media (max-width: 620px) {
+  .shirt-preview-grid { grid-template-columns: minmax(0, 1fr); }
+}

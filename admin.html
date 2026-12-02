@@ -43,7 +43,8 @@
             <p class="notice">Catálogo conectado a Supabase: las remeras y las fotos que guardes aquí se muestran en
                 todos los dispositivos. La portada admite hasta 5 destacadas. Exportar catálogo guarda los datos y los
                 enlaces a las fotos.</p>
-            <div class="toolbar"><button id="new" class="button primary">+ Agregar remera</button><button id="export"
+            <div class="toolbar"><button id="new" class="button primary">+ Agregar remera</button>
+                <button id="open-shirt-preview" class="button secondary" type="button">Diseñar mi remera</button><button id="export"
                     class="button secondary">Exportar catálogo</button><label class="button secondary import">Importar
                     catálogo<input type="file" id="import" accept="application/json,.json"></label></div>
             <div class="admin-status">
@@ -90,6 +91,30 @@
                     </div>
                 </form>
             </div>
+            <dialog id="shirt-preview" aria-labelledby="shirt-preview-title">
+                <form method="dialog"><button class="close" aria-label="Cerrar probador">×</button></form>
+                <h2 id="shirt-preview-title">Diseñá tu remera</h2>
+                <p>Probá tu estampa en una remera. La imagen se procesa en este dispositivo.</p>
+                <div class="shirt-preview-grid">
+                    <canvas id="shirt-canvas" width="640" height="640" role="img" aria-label="Vista previa de la remera"></canvas>
+                    <div class="shirt-preview-controls">
+                        <label for="shirt-art">Estampa</label>
+                        <input id="shirt-art" type="file" accept="image/png,image/jpeg,image/webp">
+                        <label for="shirt-color">Color</label>
+                        <select id="shirt-color">
+                            <option value="#242424">Negro</option>
+                            <option value="#f7f6f1">Blanco</option>
+                            <option value="#e7d7bd">Marfil</option>
+                        </select>
+                        <label for="shirt-scale">Tamaño de la estampa</label>
+                        <input id="shirt-scale" type="range" min="70" max="190" value="135">
+                        <label for="shirt-height">Altura de la estampa</label>
+                        <input id="shirt-height" type="range" min="168" max="340" value="214">
+                        <p id="shirt-error" role="status" class="error"></p>
+                        <button id="download-shirt-preview" class="button secondary" type="button" disabled>Descargar vista previa</button>
+                    </div>
+                </div>
+            </dialog>
         </div>
     </main>
     <dialog id="delete-dialog" aria-labelledby="delete-title"><button class="close"
