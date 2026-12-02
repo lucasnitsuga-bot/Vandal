@@ -1,93 +1,21 @@
-.intro.section {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: center;
-  gap: 0;
-  max-width: none;
-  margin: 0;
-  padding: 0;
-  background: #f1eee7;
-  color: #191a16;
-  --ink: #191a16;
-  --muted: #5d5a50;
-  --line: #bdb8ab;
-  --card: #e8e3d9;
-  --surface: #e8e3d9;
-}
-.intro .intro-head {
-  display: grid;
-  justify-items: start;
-  gap: 24px;
-  margin: 0;
-  padding: clamp(24px, 5vw, 96px);
-}
-.intro h1 {
-  margin: 8px 0 0;
-  font-size: clamp(50px, 7vw, 112px);
-}
+/* Las prendas destacadas se muestran juntas en la portada. */
 .intro .featured {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   min-width: 0;
-  align-self: stretch;
 }
-.featured-viewport {
-  display: grid;
-  overflow: hidden;
-  background: var(--card);
-}
-.intro .featured .product-card {
-  grid-area: 1 / 1;
-  min-width: 0;
+
+.intro .featured .product-card:nth-child(n) {
   display: block;
-  width: 100%;
+  min-width: 0;
 }
-.intro .featured .product-card[hidden],
-.intro .featured-controls[hidden] { display: none; }
-.intro .featured .photo-frame {
-  width: 100%;
-  height: clamp(420px, 40vw, 82svh);
-  aspect-ratio: auto;
+
+.intro .featured .card-price {
+  display: none;
 }
-.intro .featured :is(.photo-tag, .photo-arrow, .card-price) { display: none; }
-.intro .featured .card-info {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  border-bottom: 1px solid var(--line);
-  padding: 12px clamp(16px, 3vw, 48px);
-  background: #f1eee7;
-}
-.intro .featured .card-info h3 { margin: 0; }
-.featured-controls {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-  padding: 10px clamp(16px, 3vw, 48px);
-}
-.featured-controls button {
-  min-width: 44px;
-  min-height: 44px;
-  background: transparent;
-  color: inherit;
-  border: 1px solid var(--line);
-  cursor: pointer;
-}
-.featured-position {
-  margin-right: auto;
-  font-variant-numeric: tabular-nums;
-}
-@media (max-width: 680px) {
-  .intro.section {
-    grid-template-columns: minmax(0, 1fr);
+
+@media (max-width: 600px) {
+  .intro .featured {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .intro .intro-head { padding: 24px 5%; }
-  .intro .featured .photo-frame {
-    height: min(105vw, 65svh);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .intro .featured img { transition: none; }
 }
