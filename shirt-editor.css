@@ -1,0 +1,53 @@
+.shirt-preview-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, .75fr);
+  align-items: start;
+  gap: 24px;
+}
+#shirt-canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: #e9e5de;
+}
+.shirt-preview-controls {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.shirt-preview-controls :is(input, select) { width: 100%; }
+.shirt-preview-controls label { margin: 0; }
+.shirt-side-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.shirt-side-controls [aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--bg);
+}
+.shirt-order {
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.shirt-order-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.shirt-order-fields input { width: 100%; }
+.shirt-order .button + .button { margin-top: 8px; }
+#shirt-chest[hidden] { display: none; }
+#shirt-phone { display: block; width: 100%; margin-bottom: 12px; }
+#shirt-contact-name { display: block; width: 100%; margin-bottom: 12px; }
+@media (max-width: 620px) {
+  .shirt-preview-grid { grid-template-columns: minmax(0, 1fr); }
+}
+.shirt-launch { display:flex; align-items:end; justify-content:space-between; gap:24px; background:var(--accent); color:#191a16; padding-block:clamp(28px,5vw,55px); }
+.shirt-launch h2 { margin:8px 0; }
+.shirt-launch .button { width:auto; background:#191a16; color:#fff; flex-shrink:0; }
+.shirt-launch-label { font-size:.75rem; font-weight:800; letter-spacing:.17em; }
+@media(max-width:620px) { .shirt-launch { align-items:start; flex-direction:column; } }
