@@ -40,26 +40,28 @@
             </form>
         </section>
         <div id="admin-content" hidden>
-            <p class="notice">Catálogo conectado a Supabase: las remeras y las fotos que guardes aquí se muestran en
-                todos los dispositivos. La portada admite hasta 5 destacadas. Exportar catálogo guarda los datos y los
-                enlaces a las fotos.</p>
-            <div class="toolbar"><button id="new" class="button primary">+ Agregar remera</button>
-                <button id="open-shirt-preview" class="button secondary" type="button">Diseñar mi remera</button><button id="export"
-                    class="button secondary">Exportar catálogo</button><label class="button secondary import">Importar
-                    catálogo<input type="file" id="import" accept="application/json,.json"></label></div>
-            <details id="custom-inbox" class="custom-inbox">
-                <summary>Solicitudes personalizadas <span id="custom-unread" aria-live="polite"></span></summary>
+            <nav class="admin-sections" aria-label="Secciones del panel">
+                <button class="small-button" type="button" id="tab-stock" aria-pressed="true">Stock</button>
+                <button class="small-button" type="button" id="tab-orders" aria-pressed="false">Pedidos <span id="custom-unread" class="request-dot" hidden><span class="request-sr">Hay pedidos nuevos</span></span></button>
+                <button class="small-button" type="button" id="new" aria-pressed="false">Añadir prenda</button>
+            </nav>
+            <p id="status" role="status"></p>
+            <section id="stock-panel" aria-label="Stock">
+                <div class="toolbar">
+                    <button id="open-shirt-preview" class="button secondary" type="button">Diseñar mi remera</button>
+                    <button id="export" class="button secondary">Exportar catálogo</button>
+                    <label class="button secondary import">Importar catálogo<input type="file" id="import" accept="application/json,.json"></label>
+                </div>
+                <p id="featured-count"></p>
+                <div id="product-list"></div>
+            </section>
+            <section id="custom-inbox" class="custom-inbox" aria-labelledby="custom-title" hidden>
+                <h2 id="custom-title">Pedidos personalizados</h2>
+                <p id="custom-action-status" role="status"></p>
                 <div id="custom-requests"></div>
                 <button id="custom-more" class="small-button" type="button" hidden>Ver más solicitudes</button>
-            </details>
-            <div class="admin-status">
-                <p id="featured-count"></p>
-                <p id="status" role="status"></p>
-            </div>
-            <div class="admin-grid">
-                <section aria-label="Productos">
-                    <div id="product-list"></div>
-                </section>
+            </section>
+            <section id="product-editor-panel" aria-label="Editor de prendas" hidden>
                 <form id="editor" hidden>
                     <div class="editor-top">
                         <h2 id="editor-heading">Nueva remera</h2><button type="button" id="cancel-top"
@@ -95,7 +97,7 @@
                             remera</button><button id="cancel" type="button" class="button secondary">Cancelar</button>
                     </div>
                 </form>
-            </div>
+            </section>
             <dialog id="shirt-preview" aria-labelledby="shirt-preview-title">
                 <form method="dialog"><button class="close" aria-label="Cerrar probador">×</button></form>
                 <h2 id="shirt-preview-title">Diseñá tu remera</h2>
@@ -146,6 +148,8 @@
                         <div><label for="shirt-size">Talle</label><input id="shirt-size" maxlength="20" placeholder="Ej. XL"></div>
                         <div><label for="shirt-quantity">Cantidad</label><input id="shirt-quantity" type="number" inputmode="numeric" min="1" max="99" value="1"></div>
                     </div>
+                    <label for="shirt-contact-name">Nombre de contacto</label>
+                    <input id="shirt-contact-name" autocomplete="name" maxlength="80" placeholder="Nombre y apellido" required>
                     <label for="shirt-phone">Número de contacto</label>
                     <input id="shirt-phone" type="tel" autocomplete="tel" maxlength="30" placeholder="Ej. +595 981 123456">
                     <button id="prepare-shirt-order" class="button primary" type="button" disabled>Solicitar diseño</button>

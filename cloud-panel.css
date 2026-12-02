@@ -58,3 +58,14 @@
 .custom-request-files img { display: block; width: 100%; height: auto; }
 #shirt-phone { display: block; width: 100%; margin-bottom: 12px; }
 #custom-more[hidden] { display: none; }
+
+.admin-sections { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 18px; }
+.admin-sections button { display: inline-flex; align-items: center; gap: 8px; }
+.admin-sections [aria-pressed="true"] { color: var(--bg); background: var(--ink); }
+#admin-content [hidden].request-dot,
+#admin-content :is(#stock-panel, #custom-inbox, #product-editor-panel)[hidden] { display: none; }
+.request-dot { display: inline-block; width: .6rem; height: .6rem; flex: none; border-radius: 50%; background: #2aba69; }
+.request-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.custom-request h3 { display: flex; align-items: center; gap: 8px; }
+.custom-request > button { display: block; margin-top: 12px; }
+#shirt-contact-name { display: block; width: 100%; margin-bottom: 12px; }

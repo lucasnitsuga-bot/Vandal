@@ -2,12 +2,26 @@
 const $=id=>document.getElementById(id),C=window.VandalCatalog;let api,products=[],editing=null,photo='',busy=false,uploadToken=0,pendingDelete=null,lastDeleted=null,importRows=null;
 const status=(text,undo=false)=>{ $('status').replaceChildren(document.createTextNode(text));if(undo&&lastDeleted){const b=document.createElement('button');b.type='button';b.textContent='Deshacer';b.onclick=async()=>{try{await api.save(lastDeleted);lastDeleted=null;await reload();status('Remera restaurada.')}catch(e){status(e.message)}};$('status').append(b)}};
 function fail(error){return error?.message||'No se pudo completar la operación.'}
+function showAdminSection(section) {
+  const tabs = {stock: ['tab-stock', 'stock-panel'], orders: ['tab-orders', 'custom-inbox'], editor: ['new', 'product-editor-panel']};
+  for (const [key, [button, panel]] of Object.entries(tabs)) {
+    $(button).setAttribute('aria-pressed', String(key === section));
+    $(panel).hidden = key !== section;
+  }
+  if (section === 'orders') void refreshCustomInbox();
+}
+$('tab-stock').onclick = () => { if (!busy) close(); };
+$('tab-orders').onclick = () => {
+  if (busy) return;
+  close();
+  showAdminSection('orders');
+};
 function showEditor(show){$('editor').hidden=!show}
 async function reload(){await api.load();products=C.products;list()}
 function list(){ $('featured-count').textContent=products.filter(p=>p.visible&&p.featured).length+' / 5 destacadas';$('product-list').replaceChildren();if(!products.length){const p=document.createElement('p');p.className='empty';p.textContent='Todavía no hay remeras. Agregá la primera con su foto.';$('product-list').append(p)}products.forEach(p=>{const row=document.createElement('article');row.className='admin-row';const thumb=document.createElement('div');thumb.className='admin-thumb';thumb.append(C.photo(p));const info=document.createElement('div'),h=document.createElement('h3'),desc=document.createElement('p'),state=document.createElement('p');h.textContent=p.name;desc.textContent=C.format(p.price)+' · '+p.colors.join(', ');state.textContent=(p.visible?'Visible':'Oculta')+(p.featured?' · Destacada':'')+(!p.photo?' · Falta foto':'');info.append(h,desc,state);const actions=document.createElement('div');actions.className='admin-actions';for(const [label,fn]of [['Editar',()=>edit(p)],[(p.visible?'Ocultar':'Mostrar'),async()=>{await api.save({...p,visible:!p.visible});await reload();status('Visibilidad actualizada en la tienda.')}],[(p.featured?'Quitar destacado':'Destacar'),async()=>{if(!p.featured&&!p.visible)throw Error('Primero mostr á la remera en la tienda.'.replace('mostr á','mostrá'));await api.save({...p,featured:!p.featured});await reload();status('Destacados actualizados.')}],['Eliminar',()=>{pendingDelete=p.id;$('delete-message').textContent='Vas a quitar «'+p.name+'» del catálogo compartido. Podés deshacer la última eliminación durante esta sesión.';$('delete-dialog').showModal()}]]){const b=document.createElement('button');b.type='button';b.textContent=label;b.setAttribute('aria-label',label+' '+p.name);b.onclick=async()=>{if(busy)return;b.disabled=true;try{await fn()}catch(e){status(fail(e))}finally{b.disabled=false}};actions.append(b)}info.append(actions);row.append(thumb,info);$('product-list').append(row)})}
 function preview(){$('photo-preview').hidden=!photo;$('remove-photo').hidden=!photo;if(photo)$('photo-preview').src=photo;else $('photo-preview').removeAttribute('src')}
-function edit(p){uploadToken++;editing=p?.id??null;photo=p?.photo??'';busy=false;$('save').disabled=false;showEditor(true);$('editor-heading').textContent=p?'Editar remera':'Nueva remera';$('name').value=p?.name??'';$('description').value=p?.description??'';$('price').value=p?.price??'';$('category').value=p?.category??'urbano';$('colors').value=p?.colors.join(', ')??'Negro';$('sizes').value=p?.sizes.join(', ')??'S, M, L, XL';$('visible').checked=p?.visible??true;$('featured').checked=p?.featured??false;$('photo').value='';$('error').textContent='';preview();$('editor').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth',block:'start'});$('name').focus({preventScroll:true})}
-function close(){if(busy)return;uploadToken++;showEditor(false);editing=null;photo=''}
+function edit(p){uploadToken++;editing=p?.id??null;photo=p?.photo??'';busy=false;$('save').disabled=false;showEditor(true);showAdminSection('editor');$('editor-heading').textContent=p?'Editar remera':'Nueva remera';$('name').value=p?.name??'';$('description').value=p?.description??'';$('price').value=p?.price??'';$('category').value=p?.category??'urbano';$('colors').value=p?.colors.join(', ')??'Negro';$('sizes').value=p?.sizes.join(', ')??'S, M, L, XL';$('visible').checked=p?.visible??true;$('featured').checked=p?.featured??false;$('photo').value='';$('error').textContent='';preview();$('editor').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth',block:'start'});$('name').focus({preventScroll:true})}
+function close(){if(busy)return;uploadToken++;showEditor(false);editing=null;photo='';showAdminSection('stock')}
 function toggleBusy(state){busy=state;$('save').disabled=state;$('cancel').disabled=state;$('cancel-top').disabled=state;$('photo').disabled=state;$('remove-photo').disabled=state;$('new').disabled=state;}
 $('new').onclick=()=>{if(!busy)edit(null)};$('cancel').onclick=close;$('cancel-top').onclick=close;$('remove-photo').onclick=()=>{if(busy)return;uploadToken++;photo='';$('photo').value='';preview()};
 $('photo').onchange=async()=>{const file=$('photo').files[0];if(!file)return;const token=++uploadToken;toggleBusy(true);$('error').textContent='Preparando la foto…';let url;try{if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>8*1024*1024)throw Error('Elegí un JPG, PNG o WEBP de hasta 8 MB.');url=URL.createObjectURL(file);const image=await new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>resolve(im);im.onerror=()=>reject(Error('No pudimos abrir esa imagen.'));im.src=url});const scale=Math.min(1,1400/Math.max(image.width,image.height)),canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(image.width*scale));canvas.height=Math.max(1,Math.round(image.height*scale));const ctx=canvas.getContext('2d');ctx.fillStyle='#f1eee7';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(image,0,0,canvas.width,canvas.height);let data=canvas.toDataURL('image/jpeg',.82);if(data.length>1800000)data=canvas.toDataURL('image/jpeg',.6);if(data.length>1800000)throw Error('La foto sigue siendo pesada. Probá con una imagen más liviana.');if(token!==uploadToken)return;photo=data;preview();$('error').textContent='Foto preparada. Guardá para subirla a la tienda.'}catch(e){if(token===uploadToken){$('error').textContent=fail(e);$('photo').value=''}}finally{if(url)URL.revokeObjectURL(url);if(token===uploadToken)toggleBusy(false)}};
@@ -22,6 +36,7 @@ const requestBucket = 'vandal-request-files';
 let inboxBusy = false, inboxLimit = 20;
 
 function customRequestError(error) {
+  if (error?.code === '42501') return 'Faltan permisos en Supabase para completar esta operación.';
   if (['PGRST205', '42P01'].includes(error?.code) || /bucket not found/i.test(error?.message || '')) {
     return 'Falta activar las solicitudes personalizadas en Supabase.';
   }
@@ -101,7 +116,11 @@ function renderRequest(row) {
   article.className = 'custom-request';
   const cuts = {basica: 'Básica', oversize: 'Oversize', boxy: 'Boxy'};
   const heading = requestElement('h3', cuts[row.cut] + ' · ' + row.color + ' · Talle ' + row.size);
-  const badge = requestElement('strong', 'Nueva');
+  const badge = requestElement('span', '');
+  badge.className = 'request-dot';
+  const badgeLabel = requestElement('span', 'Pedido nuevo');
+  badgeLabel.className = 'request-sr';
+  badge.append(badgeLabel);
   if (!row.read_at) heading.append(' ', badge);
   const date = new Intl.DateTimeFormat('es-PY', {dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Asuncion'}).format(new Date(row.created_at));
   const meta = requestElement('p', date + ' · Cantidad ' + row.quantity + ' · Ref. ' + row.id.slice(0, 8).toUpperCase());
@@ -121,7 +140,41 @@ function renderRequest(row) {
       gallery.append(requestElement('p', customRequestError(error)));
     }
   });
-  article.append(heading, meta, 'Contacto: ', contact, views);
+  const name = row.artwork?.nombre;
+  const remove = requestElement('button', 'Borrar pedido');
+  remove.type = 'button';
+  remove.className = 'small-button';
+  remove.onclick = async () => {
+    if (!window.confirm('¿Borrar este pedido y sus archivos?')) return;
+    const feedback = $('custom-action-status');
+    feedback.textContent = '';
+    remove.disabled = true;
+    try {
+      const result = await api.client.from(requestTable).delete().eq('id', row.id).select('id');
+      if (result.error) throw result.error;
+      if (!result.data.length) throw Error('No se pudo borrar el pedido. Revisá los permisos en Supabase.');
+      article.remove();
+      delete $('custom-requests').dataset.version;
+      feedback.textContent = 'Pedido borrado.';
+      const folder = row.created_by + '/' + row.id + '/';
+      const filenames = ['vista-frente.png', 'vista-espalda.png'];
+      for (const side of ['frente', 'espalda']) {
+        const filename = row.artwork?.[side]?.archivo;
+        if (['png', 'jpg', 'webp'].some(ext => filename === 'estampa-' + side + '.' + ext)) filenames.push(filename);
+      }
+      const storage = api.client.storage.from(requestBucket);
+      const cleanup = await storage.remove(filenames.map(filename => folder + filename));
+      if (cleanup.error || cleanup.data.length !== filenames.length) {
+        feedback.textContent = 'Pedido borrado. Algunos archivos requieren limpieza en Supabase.';
+      }
+    } catch (problem) {
+      feedback.textContent = customRequestError(problem);
+    } finally {
+      remove.disabled = false;
+      void refreshCustomInbox();
+    }
+  };
+  article.append(heading, meta, 'Contacto: ', ...(name ? [requestElement('strong', name), ' · '] : []), contact, views, remove);
   return article;
 }
 
@@ -133,8 +186,8 @@ async function refreshCustomInbox() {
     const unread = await api.client.from(requestTable).select('id', {count: 'exact', head: true}).is('read_at', null);
     if (unread.error) throw unread.error;
     if ($('admin-content').hidden) return;
-    $('custom-unread').textContent = unread.count ? '· ' + unread.count + (unread.count === 1 ? ' nueva' : ' nuevas') : '';
-    if (!$('custom-inbox').open || list.querySelector('details[open]')) return;
+    $('custom-unread').hidden = !unread.count;
+    if ($('custom-inbox').hidden || list.querySelector('details[open]')) return;
     const result = await api.client.from(requestTable).select('*').order('created_at', {ascending: false}).order('id').limit(inboxLimit + 1);
     if (result.error) throw result.error;
     if ($('admin-content').hidden || list.querySelector('details[open]')) return;
@@ -146,7 +199,7 @@ async function refreshCustomInbox() {
     }
     $('custom-more').hidden = result.data.length <= inboxLimit;
   } catch (error) {
-    if ($('custom-inbox').open && !list.querySelector('details[open]')) {
+    if (!$('custom-inbox').hidden && !list.querySelector('details[open]')) {
       list.textContent = customRequestError(error);
       delete list.dataset.version;
     }
@@ -155,9 +208,6 @@ async function refreshCustomInbox() {
   }
 }
 
-$('custom-inbox').addEventListener('toggle', () => {
-  if ($('custom-inbox').open) void refreshCustomInbox();
-});
 $('custom-more').addEventListener('click', () => {
   $('custom-requests').querySelectorAll('details[open]').forEach(item => { item.open = false; });
   inboxLimit += 20;
@@ -182,6 +232,7 @@ function setupShirtPreview() {
   const back = $('shirt-back');
   const prepare = $('prepare-shirt-order');
   const phone = $('shirt-phone');
+  const contactName = $('shirt-contact-name');
   const orderStatus = $('shirt-order-status');
   const size = $('shirt-size');
   const quantity = $('shirt-quantity');
@@ -338,6 +389,7 @@ function setupShirtPreview() {
   size.addEventListener('input', invalidateOrder);
   quantity.addEventListener('input', invalidateOrder);
   phone.addEventListener('input', invalidateOrder);
+  contactName.addEventListener('input', invalidateOrder);
   for (const [control, property] of [[scale, 'scale'], [horizontal, 'x'], [height, 'y']]) {
     control.addEventListener('input', () => {
       designs[side][property] = Number(control.value);
@@ -416,6 +468,11 @@ function setupShirtPreview() {
       orderStatus.textContent = 'Indicá el talle y una cantidad de 1 a 99.';
       return;
     }
+    const customer = contactName.value.trim();
+    if (!customer || customer.length > 80) {
+      orderStatus.textContent = 'Ingresá un nombre de contacto de hasta 80 caracteres.';
+      return;
+    }
     const contact = phone.value.replace(/[\s().-]/g, '');
     if (!/^\+?[0-9]{8,15}$/.test(contact)) {
       orderStatus.textContent = 'Ingresá un número de contacto válido.';
@@ -434,7 +491,7 @@ function setupShirtPreview() {
       color: {'#242424': 'negro', '#f7f6f1': 'blanco', '#999999': 'gris'}[shade],
       size: size.value.trim(),
       quantity: count,
-      artwork: {}
+      artwork: {nombre: customer}
     };
     exporting = true;
     draw();
@@ -482,6 +539,7 @@ function setupShirtPreview() {
     template = null;
     art.value = '';
     phone.value = '';
+    contactName.value = '';
     error.textContent = '';
     syncControls();
     draw();
@@ -492,6 +550,6 @@ setupShirtPreview();
 
 async function checkAccess(){const {data,error}=await api.client.auth.getSession();if(error)throw error;const session=data.session;$('signed-in').hidden=!session;$('session-email').textContent=session?.user.email||'';if(!session){$('login-panel').hidden=false;$('admin-content').hidden=true;return}if(!await api.isAdmin()){$('login-panel').hidden=false;$('admin-content').hidden=true;$('auth-error').textContent='Tu usuario inició sesión, pero todavía no tiene permiso de administrador. Revisá vandal_admins en Supabase.';return}await reload();$('login-panel').hidden=true;$('admin-content').hidden=false;$('auth-error').textContent='';void refreshCustomInbox()}
 $('login-form').onsubmit=async e=>{e.preventDefault();$('sign-in').disabled=true;$('auth-error').textContent='Iniciando sesión…';try{if(!api)api=await window.VandalCloudReady;const {error}=await api.client.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});if(error)throw error;$('password').value='';await checkAccess()}catch(e){$('auth-error').textContent=fail(e)}finally{$('sign-in').disabled=false}};
-$('logout').onclick=async()=>{if(busy)return;try{const {error}=await api.client.auth.signOut();if(error)throw error;showEditor(false);products=[];C.products=[];lastDeleted=null;$('product-list').replaceChildren();$('custom-inbox').open=false;$('custom-unread').textContent='';$('custom-requests').replaceChildren();delete $('custom-requests').dataset.version;inboxLimit=20;await checkAccess()}catch(e){status(fail(e))}};
+$('logout').onclick=async()=>{if(busy)return;try{const {error}=await api.client.auth.signOut();if(error)throw error;showEditor(false);products=[];C.products=[];lastDeleted=null;$('product-list').replaceChildren();showAdminSection('stock');$('custom-unread').hidden=true;$('custom-action-status').textContent='';$('custom-requests').replaceChildren();delete $('custom-requests').dataset.version;inboxLimit=20;await checkAccess()}catch(e){status(fail(e))}};
 try{api=await window.VandalCloudReady;await checkAccess()}catch(e){$('auth-error').textContent='No se pudo conectar con Supabase: '+fail(e)}
 })();
