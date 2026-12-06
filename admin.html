@@ -77,8 +77,8 @@
                         (OPCIONAL)</label><textarea id="description" rows="3" maxlength="1500"
                         placeholder="Detalles de la prenda, calce o cuidados…"></textarea>
                     <div class="form-row">
-                        <div><label for="price">PRECIO EN GUARANÍES</label><input id="price" type="number" min="0"
-                                step="1" placeholder="Vacío = a consultar"></div>
+                        <div><label for="price">PRECIO COMÚN EN GUARANÍES (OPCIONAL)</label><input id="price" type="number" min="0"
+                                step="1" placeholder="Para talles sin precio propio"></div>
                         <div><label for="category">CATEGORÍA</label><select id="category">
                                 <option value="urbano">Urbano</option>
                                 <!-- Conservamos los valores guardados en Supabase. -->
@@ -88,6 +88,11 @@
                     </div><label for="colors">COLORES (SEPARADOS POR COMAS)</label><input id="colors" required
                         placeholder="Negro, Blanco"><label for="sizes">TALLES (SEPARADOS POR COMAS)</label><input
                         id="sizes" required placeholder="S, M, L, XL">
+                    <fieldset id="size-price-editor">
+                        <legend>Precios por talle en guaraníes</legend>
+                        <p class="small-note">Cada talle puede tener su propio precio. Dejá vacío para mostrar «Precio a consultar». Al agregar un talle se propone el precio común.</p>
+                        <div id="size-price-fields" class="size-price-fields"></div>
+                    </fieldset>
                     <div class="checks"><label><input id="visible" type="checkbox" checked> Visible en la
                             tienda</label><label><input id="featured" type="checkbox"> Destacar en la portada</label>
                     </div>
