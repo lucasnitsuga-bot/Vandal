@@ -69,3 +69,7 @@
 .custom-request h3 { display: flex; align-items: center; gap: 8px; }
 .custom-request > button { display: block; margin-top: 12px; }
 #shirt-contact-name { display: block; width: 100%; margin-bottom: 12px; }
+
+#size-price-editor { margin-block: 18px; padding: 16px; border: 1px solid var(--line); min-width: 0; }
+.size-price-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px; }
+.size-price-fields input { width: 100%; }
